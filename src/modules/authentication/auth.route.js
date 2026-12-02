@@ -15,4 +15,9 @@ router.post("/register", validate(registerSchema), authController.register);
 */
 router.post("/login", validate(loginSchema), authController.login);
 
+/*
+** GET /api/v1/auth/refresh-token
+*/
+router.get("/refresh-token", authController.refreshToken);
+
 export default router;
