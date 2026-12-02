@@ -78,7 +78,59 @@ export const verifyOTP = async (otp, email) => {
     return user;
 }
 
-export const login = async (userData) => {};
+export const login = async (userData) => {
+    const user = await authRepository.findUserByNameAndEmail(userData.username, userData.email);
+
+    if(!user){
+        throw new AppError("Invalid username or email", 401);
+    }
+
+    if(!user.isVerified){
+        throw new AppError("User is not verified", 401);
+    }
+
+    const isPasswordValid = await argon2.verify(user.password, userData.password);
+
+    if(!isPasswordValid){
+        throw new AppError("Invalid password", 401);
+    }
+
+    const accessToken = jwt.sign(
+        {
+            id: user._id,
+            role: user.role,
+        },
+        config.JWT_SECRET,
+        {
+            expiresIn: "15m",
+        }
+    );
+
+    const refreshToken = jwt.sign(
+        {
+            id: user._id,
+            role: user.role,
+        },
+        config.JWT_SECRET,
+        {
+            expiresIn: "7d",
+        }
+    );
+
+    const userDataResponse = {
+        id: user._id,
+        username: user.username,
+        email: user.email,
+        role: user.role,
+        isVerified: user.isVerified,
+    }
+    
+    return {
+        user: userDataResponse,
+        accessToken,
+        refreshToken,
+    }
+};
 
 export const refreshToken = async (refreshToken) => {
   const decodedToken = jwt.verify(refreshToken, config.JWT_SECRET);
