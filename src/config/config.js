@@ -1,18 +1,52 @@
-import dontenv from "dotenv";
-dontenv.config();
+import AppError from "../utils/AppError";
+import dotenv from "dotenv";
 
-if(!process.env.PORT){
-    throw new Error("PORT is not defined in the environment variables");
+dotenv.config();
+
+const PORT = Number(process.env.PORT || 7200);
+const MONGO_URI = process.env.MONGO_URI;
+const JWT_SECRET = process.env.JWT_SECRET;
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
+const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET;
+const GOOGLE_REFRESH_TOKEN = process.env.GOOGLE_REFRESH_TOKEN;
+const GOOGLE_USER = process.env.GOOGLE_USER;
+
+if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
+    throw new AppError("PORT must be a valid TCP port",500);
 }
 
-if(!process.env.MONGO_URI){
-    throw new Error("MONGO_URI is not defined in the environment variables");
+if (!MONGO_URI) {
+    throw new AppError("MONGO_URI is not defined",500);
+}
+
+if(!JWT_SECRET){
+    throw new AppError("JWT Secret is not defined in the environment variables", 500);
+}
+
+if(!GOOGLE_CLIENT_ID){
+    throw new AppError("GOOGLE_CLIENT_ID is not defined in the environment variables", 500);
+}
+
+if(!GOOGLE_CLIENT_SECRET){
+    throw new AppError("GOOGLE_CLIENT_SECRET is not defined in the environment variables", 500);
+}
+
+if(!GOOGLE_REFRESH_TOKEN){
+    throw new AppError("GOOGLE_REFRESH_TOKEN is not defined in the environment variables", 500);
+}
+
+if(!GOOGLE_USER){
+    throw new AppError("GOOGLE_USER is not defined in the environment variables", 500);
 }
 
 const config = {
-    PORT: process.env.PORT || 7200,
-    MONGO_URI: process.env.MONGO_URI,
-
-}
+    PORT,
+    MONGO_URI,
+    JWT_SECRET,
+    GOOGLE_CLIENT_ID,
+    GOOGLE_CLIENT_SECRET,
+    GOOGLE_REFRESH_TOKEN,
+    GOOGLE_USER
+};
 
 export default config;
