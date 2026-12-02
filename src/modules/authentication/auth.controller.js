@@ -46,3 +46,15 @@ export const refreshToken = async (req, res) => {
         accessToken,
     });
 }
+
+export const verifyOTP = async (req, res) => {
+    const { otp, email } = req.body;
+
+    const { user } = await authService.verifyOTP(otp, email);
+
+    res.status(200).json({
+        success: true,
+        message: "OTP Verified Successfully",
+        user,
+    });
+}

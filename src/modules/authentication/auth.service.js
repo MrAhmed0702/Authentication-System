@@ -3,6 +3,9 @@ import * as argon2 from "argon2";
 import AppError from "../../utils/AppError.js";
 import jwt from "jsonwebtoken";
 import config from "../../config/config.js";
+import { sendEmail } from "../../services/email.service.js";
+import generateOTP from "../../utils/generateOTP.js";
+import getOTPhtml from "../../utils/getOTPhtml.js";
 
 export const register = async (user) => {
   const isAlreadyRegistered = await authRepository.existsByUsernameOrByEmail(
@@ -25,6 +28,24 @@ export const register = async (user) => {
       password: hashedPassword,
     });
 
+    const otp = generateOTP();
+    const html = getOTPhtml(otp);
+
+    const otpHash = crypto.createHash("sha256").update(otp).digest("hex");
+
+    await authRepository.createUserOTP({
+        email: user.email,
+        user: createdUser._id,
+        otpHash,
+    })
+
+    await sendEmail(
+        user.email,
+        "OTP Verification",
+        `Your OTP is ${otp}`,
+        html
+    )
+
     return {
       id: createdUser._id,
       username: createdUser.username,
@@ -41,6 +62,21 @@ export const register = async (user) => {
     throw error;
   }
 };
+
+export const verifyOTP = async (otp, email) => {
+    const otpHash = crypto.createHash("sha256").update(otp).digest("hex");
+    const otpDocument = await authRepository.findOTP(otpHash, email);
+
+    if(!otpDocument){
+        throw new AppError("Invalid OTP", 400);
+    }
+
+    const user = await authRepository.findUserByIdAndUpdate(otpDocument.user);
+
+    await authRepository.deleteOTPDocument(otpDocument.user, email);
+
+    return user;
+}
 
 export const login = async (userData) => {};
 

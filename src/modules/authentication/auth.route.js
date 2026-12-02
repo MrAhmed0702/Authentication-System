@@ -20,4 +20,9 @@ router.post("/login", validate(loginSchema), authController.login);
 */
 router.get("/refresh-token", authController.refreshToken);
 
+/*
+** GET /api/v1/auth/verify-otp
+*/
+router.get("/verify-otp", authController.verifyOTP);
+
 export default router;
