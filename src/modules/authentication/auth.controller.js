@@ -11,13 +11,20 @@ export const register = async (req, res) => {
 }
 
 export const login = async (req, res) => {
-    const user = await authService.login(req.body);
+    const {user, accessToken, refreshToken} = await authService.login(req.body);
+
+    res.cookies("refreshToken", refreshToken, {
+        httpOnly: true,
+        secure: true,
+        sameSite: "strict",
+        maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+    })
 
     res.status(200).json({
         success: true,
         message: "User Logged In",
         user,
-        token,
+        accessToken,
     })
 }
 

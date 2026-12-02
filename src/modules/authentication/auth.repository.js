@@ -49,3 +49,12 @@ export const deleteOTPDocument = async (userId, email) => {
         email,
     })
 }
+
+export const findUserByNameAndEmail = async (username, email) => {
+    const user = await User.findOne({
+        username,
+        email
+    });
+
+    return user;
+}
