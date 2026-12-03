@@ -24,35 +24,14 @@ export const register = async (user) => {
     type: argon2.argon2id,
   });
 
+  let createdUser;
+
   try {
-    const createdUser = await authRepository.createUser({
+    createdUser = await authRepository.createUser({
       username: user.username,
       email: user.email,
       password: hashedPassword,
     });
-
-    const otp = generateOTP();
-    const html = getOTPhtml(otp);
-
-    const otpHash = hashOTP(otp);
-
-    await authRepository.createUserOTP({
-      email: user.email,
-      user: createdUser._id,
-      otpHash,
-      expiresAt: new Date(Date.now() + 10 * 60 * 1000), // 10 minutes
-    });
-
-    await sendEmail(user.email, "OTP Verification", `Your OTP is ${otp}`, html);
-
-    return {
-      id: createdUser._id,
-      username: createdUser.username,
-      email: createdUser.email,
-      role: createdUser.role,
-      isVerified: createdUser.isVerified,
-      createdAt: createdUser.createdAt,
-    };
   } catch (error) {
     if (error.code === 11000) {
       throw new AppError("Username or email is already registered", 409);
@@ -60,10 +39,39 @@ export const register = async (user) => {
 
     throw error;
   }
+
+  const otp = generateOTP();
+  const html = getOTPhtml(otp);
+
+  const otpHash = hashOTP(otp);
+
+  await authRepository.createUserOTP({
+    email: createdUser.email,
+    user: createdUser._id,
+    purpose: "email-verification",
+    otpHash,
+    expiresAt: new Date(Date.now() + 10 * 60 * 1000), // 10 minutes
+  });
+
+  await sendEmail(
+    createdUser.email,
+    "OTP Verification",
+    `Your OTP is ${otp}`,
+    html,
+  );
+
+  return {
+    id: createdUser._id,
+    username: createdUser.username,
+    email: createdUser.email,
+    role: createdUser.role,
+    isVerified: createdUser.isVerified,
+    createdAt: createdUser.createdAt,
+  };
 };
 
 export const verifyOTP = async (otp, email) => {
-  const otpDocument = await authRepository.findOTP(email);
+  const otpDocument = await authRepository.findOTP(email, "email-verification");
 
   if (!otpDocument) {
     throw new AppError("Invalid OTP", 400);
@@ -72,7 +80,11 @@ export const verifyOTP = async (otp, email) => {
   const isValidOTP = verifyOTPHash(otp, otpDocument.otpHash);
 
   if (otpDocument.attempts >= MAX_OTP_ATTEMPTS) {
-    await authRepository.deleteOTPDocument(otpDocument._id);
+    await authRepository.deleteOTPDocument(
+      otpDocument._id,
+      "email-verification",
+      otpDocument.otpHash,
+    );
 
     throw new AppError(
       "Maximum OTP attempts exceeded. Request a new OTP.",
@@ -83,20 +95,21 @@ export const verifyOTP = async (otp, email) => {
   if (!isValidOTP) {
     const updatedOTP = await authRepository.incrementOTPAttempts(
       otpDocument._id,
+      otpDocument.otpHash,
       MAX_OTP_ATTEMPTS,
+      "email-verification",
     );
 
     if (!updatedOTP) {
-      await authRepository.deleteOTPDocument(otpDocument._id);
-
-      throw new AppError(
-        "Maximum OTP attempts exceeded. Request a new OTP.",
-        429,
-      );
+      throw new AppError("Invalid or expired OTP", 400);
     }
 
     if (updatedOTP.attempts >= MAX_OTP_ATTEMPTS) {
-      await authRepository.deleteOTPDocument(otpDocument._id);
+      await authRepository.deleteOTPDocument(
+        otpDocument._id,
+        "email-verification",
+        otpDocument.otpHash,
+      );
 
       throw new AppError(
         "Maximum OTP attempts exceeded. Request a new OTP.",
@@ -111,6 +124,7 @@ export const verifyOTP = async (otp, email) => {
     otpDocument._id,
     otpDocument.otpHash,
     MAX_OTP_ATTEMPTS,
+    "email-verification",
   );
 
   if (!consumedOTP) {
@@ -118,6 +132,10 @@ export const verifyOTP = async (otp, email) => {
   }
 
   const user = await authRepository.findUserByIdAndUpdate(consumedOTP.user);
+
+  if (!user) {
+    throw new AppError("Unable to verify user. Request a new OTP.", 400);
+  }
 
   return user;
 };
@@ -187,10 +205,20 @@ export const login = async (userData, ip, userAgent) => {
 };
 
 export const refreshToken = async (refreshToken) => {
-  const decodedToken = jwt.verify(
-    refreshToken,
-    config.JWT_REFRESH_TOKEN_SECRET,
-  );
+  let decodedToken;
+
+  try {
+    decodedToken = jwt.verify(
+      refreshToken,
+      config.JWT_REFRESH_TOKEN_SECRET,
+    );
+  } catch (error) {
+    if (error instanceof jwt.JsonWebTokenError) {
+      throw new AppError("Invalid or expired refresh token", 401);
+    }
+
+    throw error;
+  }
 
   const refreshTokenHash = hashOTP(refreshToken);
 
@@ -229,8 +257,14 @@ export const refreshToken = async (refreshToken) => {
 
   const newRefreshTokenHash = hashOTP(newRefreshToken);
 
-  session.refreshTokenHash = newRefreshTokenHash;
-  await session.save();
+  const rotatedSession = await authRepository.rotateSessionRefreshToken(
+    refreshTokenHash,
+    newRefreshTokenHash,
+  );
+
+  if (!rotatedSession) {
+    throw new AppError("Refresh token has already been used", 401);
+  }
 
   return {
     accessToken: newAccessToken,
@@ -289,4 +323,60 @@ export const logoutAll = async (refreshToken, sessionId, userId) => {
   await authRepository.revokeAllSessions(userId);
 
   return;
+};
+
+export const requestOTP = async (email) => {
+  const genericResponse = {
+    message: "If an eligible account exists, an OTP has been sent.",
+  };
+
+  const user = await authRepository.findUserForOTP(email);
+
+  if (!user || user.isVerified) {
+    return genericResponse;
+  }
+
+  const otp = generateOTP();
+  const html = getOTPhtml(otp);
+  const otpHash = hashOTP(otp);
+
+  let otpDocument;
+
+  try {
+    otpDocument = await authRepository.replaceOTP({
+      email: user.email,
+      user: user._id,
+      purpose: "email-verification",
+      otpHash,
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+      attempts: 0,
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      return genericResponse;
+    }
+
+    throw error;
+  }
+
+  try {
+    await sendEmail(user.email, "OTP Verification", `Your OTP is ${otp}`, html);
+  } catch (error) {
+    try {
+      await authRepository.deleteOTPByIdAndEmailAndPurpose(
+        otpDocument._id,
+        user.email,
+        "email-verification",
+        otpHash,
+      );
+    } catch (cleanupError) {
+      console.error("OTP cleanup failed:", cleanupError);
+    }
+
+    console.error("OTP email delivery failed:", error);
+
+    return genericResponse;
+  }
+
+  return genericResponse;
 };

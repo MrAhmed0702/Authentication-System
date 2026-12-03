@@ -1,4 +1,5 @@
 import * as authService from "./auth.service.js";
+import { refreshCookieOptions } from "../../utils/refreshCookieOptions.js";
 
 export const register = async (req, res) => {
     const user = await authService.register(req.body);
@@ -16,9 +17,7 @@ export const login = async (req, res) => {
     const {user, accessToken, refreshToken} = await authService.login(req.body, ip, userAgent);
 
     res.cookie("refreshToken", refreshToken, {
-        httpOnly: true,
-        secure: true,
-        sameSite: "strict",
+        ...refreshCookieOptions,
         maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
     })
 
@@ -43,9 +42,7 @@ export const refreshToken = async (req, res) => {
     const { accessToken, newRefreshToken } = await authService.refreshToken(refreshToken);
 
     res.cookie("refreshToken", newRefreshToken, {
-        httpOnly: true,
-        secure: true,
-        sameSite: "strict",
+        ...refreshCookieOptions,
         maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
     });
 
@@ -68,7 +65,16 @@ export const verifyOTP = async (req, res) => {
     });
 }
 
-export const requestOTP = async (req, res) => {}
+export const requestOTP = async (req, res) => {
+     const { email } = req.body;
+
+  const result = await authService.requestOTP(email);
+
+  return res.status(200).json({
+    success: true,
+    ...result,
+  });
+}
 
 export const logout = async (req, res) => {
     const refreshToken = req.cookies.refreshToken;
@@ -83,7 +89,7 @@ export const logout = async (req, res) => {
 
     await authService.logout(refreshToken, sessionId);
 
-    res.clearCookie("refreshToken");
+    res.clearCookie("refreshToken", refreshCookieOptions);
 
     res.status(200).json({
         success: true,
@@ -104,7 +110,7 @@ export const logoutAll = async (req, res) => {
 
     await authService.logoutAll(refreshToken, sessionId, id);
 
-    res.clearCookie("refreshToken");
+    res.clearCookie("refreshToken", refreshCookieOptions);
 
     res.status(200).json({
         success: true,

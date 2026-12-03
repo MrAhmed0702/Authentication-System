@@ -1,7 +1,7 @@
 import express from "express";
 import * as authController from "./auth.controller.js";
 import validate from "../../middleware/validate.middleware.js";
-import { registerSchema, loginSchema, verifyOTPSchema } from "./auth.validation.js";
+import { registerSchema, loginSchema, verifyOTPSchema, requestOTPSchema } from "./auth.validation.js";
 import otpGenerationLimiter from "../../middleware/otpGenerationLimiter.middleware.js";
 import loginRateLimiter from "../../middleware/loginRateLimiter.middleware.js";
 import otpVerificationLimiter from "../../middleware/otpVerificationLimiter.middleware.js";
@@ -32,7 +32,7 @@ route.post("/verify-otp", otpVerificationLimiter, validate(verifyOTPSchema), aut
 /*
 ** POST /api/v1/auth/request-otp
 */
-route.post("/request-otp", otpGenerationLimiter, authController.requestOTP);
+route.post("/request-otp", otpGenerationLimiter, validate(requestOTPSchema), authController.requestOTP);
 
 /*
 ** POST /api/v1/auth/logout

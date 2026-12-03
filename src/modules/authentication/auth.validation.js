@@ -41,3 +41,11 @@ export const verifyOTPSchema = z.object({
 
   otp: z.string().regex(/^\d{6}$/, "OTP must contain exactly 6 digits"),
 });
+
+export const requestOTPSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .pipe(z.email("Invalid email address"))
+    .transform((email) => email.toLowerCase()),
+});
