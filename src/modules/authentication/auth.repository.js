@@ -1,5 +1,7 @@
 import User from "../user/user.model.js";
 import OTP from "../OTP/otp.model.js";
+import Session from "../session/session.model.js";
+import AppError from "../../utils/AppError.js";
 
 export const existsByUsernameOrByEmail = async (username, email) => {
     const user = await User.exists({
@@ -78,3 +80,47 @@ export const findUserByEmail = async (email) => {
     const user = await User.findOne({email}).select("+password");
     return user;
 }
+
+export const findSessionById = async (sessionId) => {
+    const session = await Session.findById(sessionId);
+    return session;
+}
+
+export const revokeSession = async (sessionId, refreshTokenHash) => {
+    return Session.findOneAndUpdate(
+        {
+            _id: sessionId,
+            refreshTokenHash,
+            revoked: false,
+        },
+        {
+            $set: {
+                revoked: true,
+            },
+        },
+        {
+            new: true,
+        }
+    );
+};
+
+export const findSessionByRTHash = async (refreshTokenHash) => {
+    const session = await Session.findOne({
+        refreshTokenHash,
+        revoked: false,
+    });
+
+    return session;
+}
+
+export const revokeAllSessions = async (userId) => {
+  return Session.updateMany(
+    {
+      user: userId,
+      revoked: false,
+    },
+    {
+      $set: { revoked: true },
+    },
+  );
+};

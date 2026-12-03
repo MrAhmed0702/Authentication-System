@@ -11,7 +11,9 @@ export const register = async (req, res) => {
 }
 
 export const login = async (req, res) => {
-    const {user, accessToken, refreshToken} = await authService.login(req.body);
+    const ip = req.ip;
+    const userAgent = req.get("User-Agent");
+    const {user, accessToken, refreshToken} = await authService.login(req.body, ip, userAgent);
 
     res.cookie("refreshToken", refreshToken, {
         httpOnly: true,
@@ -63,5 +65,49 @@ export const verifyOTP = async (req, res) => {
         success: true,
         message: "OTP Verified Successfully",
         user,
+    });
+}
+
+export const requestOTP = async (req, res) => {}
+
+export const logout = async (req, res) => {
+    const refreshToken = req.cookies.refreshToken;
+    const { sessionId } = req.user;
+
+    if(!refreshToken){
+        return res.status(401).json({
+            success: false,
+            message: "Refresh Token Not Found",
+        })
+    }
+
+    await authService.logout(refreshToken, sessionId);
+
+    res.clearCookie("refreshToken");
+
+    res.status(200).json({
+        success: true,
+        message: "User Logged Out Successfully",
+    });
+}
+
+export const logoutAll = async (req, res) => {
+    const { sessionId, id } = req.user;
+    const refreshToken = req.cookies.refreshToken;
+
+    if(!refreshToken){
+        return res.status(401).json({
+            success: false,
+            message: "Refresh Token Not Found",
+        })
+    }
+
+    await authService.logoutAll(refreshToken, sessionId, id);
+
+    res.clearCookie("refreshToken");
+
+    res.status(200).json({
+        success: true,
+        message: "User Logged Out From All Devices Successfully",
     });
 }

@@ -122,7 +122,7 @@ export const verifyOTP = async (otp, email) => {
   return user;
 };
 
-export const login = async (userData) => {
+export const login = async (userData, ip, userAgent) => {
   const user = await authRepository.findUserByEmail(userData.email);
 
   if (!user) {
@@ -139,25 +139,35 @@ export const login = async (userData) => {
     throw new AppError("Invalid password", 401);
   }
 
-  const accessToken = jwt.sign(
-    {
-      id: user._id,
-      role: user.role,
-    },
-    config.JWT_SECRET,
-    {
-      expiresIn: "15m",
-    },
-  );
-
   const refreshToken = jwt.sign(
     {
       id: user._id,
       role: user.role,
     },
-    config.JWT_SECRET,
+    config.JWT_REFRESH_TOKEN_SECRET,
     {
       expiresIn: "7d",
+    },
+  );
+
+  const refreshTokenHash = hashOTP(refreshToken);
+
+  const session = await authRepository.createSession({
+    user: user._id,
+    refreshTokenHash,
+    ip,
+    userAgent,
+  });
+
+  const accessToken = jwt.sign(
+    {
+      id: user._id,
+      role: user.role,
+      sessionId: session._id,
+    },
+    config.JWT_ACCESS_TOKEN_SECRET,
+    {
+      expiresIn: "15m",
     },
   );
 
@@ -177,13 +187,30 @@ export const login = async (userData) => {
 };
 
 export const refreshToken = async (refreshToken) => {
-  const decodedToken = jwt.verify(refreshToken, config.JWT_SECRET);
+  const decodedToken = jwt.verify(
+    refreshToken,
+    config.JWT_REFRESH_TOKEN_SECRET,
+  );
+
+  const refreshTokenHash = hashOTP(refreshToken);
+
+  const session = await authRepository.findSessionByRTHash(refreshTokenHash);
+
+  if (!session) {
+    throw new AppError("Session not found", 404);
+  }
+
+  if (session.revoked) {
+    throw new AppError("Session has been revoked", 403);
+  }
 
   const newAccessToken = jwt.sign(
     {
       id: decodedToken.id,
+      role: decodedToken.role,
+      sessionId: session._id,
     },
-    config.JWT_SECRET,
+    config.JWT_ACCESS_TOKEN_SECRET,
     {
       expiresIn: "15m",
     },
@@ -192,15 +219,74 @@ export const refreshToken = async (refreshToken) => {
   const newRefreshToken = jwt.sign(
     {
       id: decodedToken.id,
+      role: decodedToken.role,
     },
-    config.JWT_SECRET,
+    config.JWT_REFRESH_TOKEN_SECRET,
     {
       expiresIn: "7d",
     },
   );
 
+  const newRefreshTokenHash = hashOTP(newRefreshToken);
+
+  session.refreshTokenHash = newRefreshTokenHash;
+  await session.save();
+
   return {
     accessToken: newAccessToken,
     newRefreshToken,
   };
+};
+
+export const logout = async (refreshToken, sessionId) => {
+  const session = await authRepository.findSessionById(sessionId);
+
+  if (!session) {
+    throw new AppError("Session not found", 404);
+  }
+
+  const isRefreshTokenValid = verifyOTPHash(
+    refreshToken,
+    session.refreshTokenHash,
+  );
+
+  if (!isRefreshTokenValid) {
+    throw new AppError("Invalid refresh token", 401);
+  }
+
+  const revokedSession = await authRepository.revokeSession(
+    sessionId,
+    session.refreshTokenHash,
+  );
+
+  if (!revokedSession) {
+    throw new AppError("Session is already revoked or invalid", 403);
+  }
+
+  return;
+};
+
+export const logoutAll = async (refreshToken, sessionId, userId) => {
+  const session = await authRepository.findSessionById(sessionId);
+
+  if (!session) {
+    throw new AppError("Session not found", 404);
+  }
+
+  const isRefreshTokenValid = verifyOTPHash(
+    refreshToken,
+    session.refreshTokenHash,
+  );
+
+  if (!isRefreshTokenValid) {
+    throw new AppError("Invalid refresh token", 401);
+  }
+
+  if (session.revoked) {
+    throw new AppError("Session has been revoked", 403);
+  }
+
+  await authRepository.revokeAllSessions(userId);
+
+  return;
 };

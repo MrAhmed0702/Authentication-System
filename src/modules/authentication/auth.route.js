@@ -5,6 +5,7 @@ import { registerSchema, loginSchema, verifyOTPSchema } from "./auth.validation.
 import otpGenerationLimiter from "../../middleware/otpGenerationLimiter.middleware.js";
 import loginRateLimiter from "../../middleware/loginRateLimiter.middleware.js";
 import otpVerificationLimiter from "../../middleware/otpVerificationLimiter.middleware.js";
+import { authenticateAccessToken } from "../../middleware/auth.middleware.js";
 
 const route = express.Router();
 
@@ -36,11 +37,11 @@ route.post("/request-otp", otpGenerationLimiter, authController.requestOTP);
 /*
 ** POST /api/v1/auth/logout
 */
-route.post("/logout", authController.logout);
+route.post("/logout", authenticateAccessToken, authController.logout);
 
 /*
 ** POST /api/v1/auth/logout-all
 */
-route.post("/logout-all", authController.logoutAll);
+route.post("/logout-all", authenticateAccessToken, authController.logoutAll);
 
 export default route;
