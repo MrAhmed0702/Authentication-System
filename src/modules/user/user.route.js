@@ -1,11 +1,12 @@
 import express from "express";
 import * as userController from "./user.controller.js";
+import { authenticateAccessToken } from "../../middleware/auth.middleware.js";
 
-const router = express();
+const route = express.Router();
 
 /*
 ** /api/v1/user/me
 */
-router.get("/me", userController.myProfile);
+route.get("/me", authenticateAccessToken, userController.myProfile);
 
-export default router;
+export default route;

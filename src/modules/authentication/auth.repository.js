@@ -1,7 +1,6 @@
 import User from "../user/user.model.js";
 import OTP from "../OTP/otp.model.js";
 import Session from "../session/session.model.js";
-import AppError from "../../utils/AppError.js";
 
 export const existsByUsernameOrByEmail = async (username, email) => {
     const user = await User.exists({
@@ -79,6 +78,10 @@ export const consumeOTP = async (otpId, otpHash, maxAttempts) => {
 export const findUserByEmail = async (email) => {
     const user = await User.findOne({email}).select("+password");
     return user;
+}
+
+export const createSession = async (sessionData) => {
+    return Session.create(sessionData);
 }
 
 export const findSessionById = async (sessionId) => {
