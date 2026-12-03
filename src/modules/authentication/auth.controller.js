@@ -13,7 +13,7 @@ export const register = async (req, res) => {
 export const login = async (req, res) => {
     const {user, accessToken, refreshToken} = await authService.login(req.body);
 
-    res.cookies("refreshToken", refreshToken, {
+    res.cookie("refreshToken", refreshToken, {
         httpOnly: true,
         secure: true,
         sameSite: "strict",
@@ -40,7 +40,7 @@ export const refreshToken = async (req, res) => {
 
     const { accessToken, newRefreshToken } = await authService.refreshToken(refreshToken);
 
-    res.cookies("refreshToken", newRefreshToken, {
+    res.cookie("refreshToken", newRefreshToken, {
         httpOnly: true,
         secure: true,
         sameSite: "strict",
@@ -57,7 +57,7 @@ export const refreshToken = async (req, res) => {
 export const verifyOTP = async (req, res) => {
     const { otp, email } = req.body;
 
-    const { user } = await authService.verifyOTP(otp, email);
+    const user = await authService.verifyOTP(otp, email);
 
     res.status(200).json({
         success: true,
