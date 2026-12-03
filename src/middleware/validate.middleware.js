@@ -1,4 +1,4 @@
-import AppError from "../utils/AppError";
+import AppError from "../utils/AppError.js";
 
 const validate = (schema) => (req, res, next) => {
     const result = schema.safeParse(req.body);

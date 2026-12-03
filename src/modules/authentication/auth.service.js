@@ -6,6 +6,9 @@ import config from "../../config/config.js";
 import { sendEmail } from "../../services/email.service.js";
 import generateOTP from "../../utils/generateOTP.js";
 import getOTPhtml from "../../utils/getOTPhtml.js";
+import { hashOTP, verifyOTPHash } from "../../utils/otp.util.js";
+
+const MAX_OTP_ATTEMPTS = 5;
 
 export const register = async (user) => {
   const isAlreadyRegistered = await authRepository.existsByUsernameOrByEmail(
@@ -31,20 +34,16 @@ export const register = async (user) => {
     const otp = generateOTP();
     const html = getOTPhtml(otp);
 
-    const otpHash = crypto.createHash("sha256").update(otp).digest("hex");
+    const otpHash = hashOTP(otp);
 
     await authRepository.createUserOTP({
-        email: user.email,
-        user: createdUser._id,
-        otpHash,
-    })
+      email: user.email,
+      user: createdUser._id,
+      otpHash,
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000), // 10 minutes
+    });
 
-    await sendEmail(
-        user.email,
-        "OTP Verification",
-        `Your OTP is ${otp}`,
-        html
-    )
+    await sendEmail(user.email, "OTP Verification", `Your OTP is ${otp}`, html);
 
     return {
       id: createdUser._id,
@@ -64,72 +63,117 @@ export const register = async (user) => {
 };
 
 export const verifyOTP = async (otp, email) => {
-    const otpHash = crypto.createHash("sha256").update(otp).digest("hex");
-    const otpDocument = await authRepository.findOTP(otpHash, email);
+  const otpDocument = await authRepository.findOTP(email);
 
-    if(!otpDocument){
-        throw new AppError("Invalid OTP", 400);
+  if (!otpDocument) {
+    throw new AppError("Invalid OTP", 400);
+  }
+
+  const isValidOTP = verifyOTPHash(otp, otpDocument.otpHash);
+
+  if (otpDocument.attempts >= MAX_OTP_ATTEMPTS) {
+    await authRepository.deleteOTPDocument(otpDocument._id);
+
+    throw new AppError(
+      "Maximum OTP attempts exceeded. Request a new OTP.",
+      429,
+    );
+  }
+
+  if (!isValidOTP) {
+    const updatedOTP = await authRepository.incrementOTPAttempts(
+      otpDocument._id,
+      MAX_OTP_ATTEMPTS,
+    );
+
+    if (!updatedOTP) {
+      await authRepository.deleteOTPDocument(otpDocument._id);
+
+      throw new AppError(
+        "Maximum OTP attempts exceeded. Request a new OTP.",
+        429,
+      );
     }
 
-    const user = await authRepository.findUserByIdAndUpdate(otpDocument.user);
+    if (updatedOTP.attempts >= MAX_OTP_ATTEMPTS) {
+      await authRepository.deleteOTPDocument(otpDocument._id);
 
-    await authRepository.deleteOTPDocument(otpDocument.user, email);
+      throw new AppError(
+        "Maximum OTP attempts exceeded. Request a new OTP.",
+        429,
+      );
+    }
 
-    return user;
-}
+    throw new AppError("Invalid OTP", 400);
+  }
+
+  const consumedOTP = await authRepository.consumeOTP(
+    otpDocument._id,
+    otpDocument.otpHash,
+    MAX_OTP_ATTEMPTS,
+  );
+
+  if (!consumedOTP) {
+    throw new AppError("Invalid or expired OTP", 400);
+  }
+
+  const user = await authRepository.findUserByIdAndUpdate(consumedOTP.user);
+
+  return user;
+};
 
 export const login = async (userData) => {
-    const user = await authRepository.findUserByNameAndEmail(userData.username, userData.email);
+  const user = await authRepository.findUserByEmail(userData.email);
 
-    if(!user){
-        throw new AppError("Invalid username or email", 401);
-    }
+  if (!user) {
+    throw new AppError("Invalid email or password", 401);
+  }
 
-    if(!user.isVerified){
-        throw new AppError("User is not verified", 401);
-    }
+  if (!user.isVerified) {
+    throw new AppError("User is not verified", 401);
+  }
 
-    const isPasswordValid = await argon2.verify(user.password, userData.password);
+  const isPasswordValid = await argon2.verify(user.password, userData.password);
 
-    if(!isPasswordValid){
-        throw new AppError("Invalid password", 401);
-    }
+  if (!isPasswordValid) {
+    throw new AppError("Invalid password", 401);
+  }
 
-    const accessToken = jwt.sign(
-        {
-            id: user._id,
-            role: user.role,
-        },
-        config.JWT_SECRET,
-        {
-            expiresIn: "15m",
-        }
-    );
+  const accessToken = jwt.sign(
+    {
+      id: user._id,
+      role: user.role,
+    },
+    config.JWT_SECRET,
+    {
+      expiresIn: "15m",
+    },
+  );
 
-    const refreshToken = jwt.sign(
-        {
-            id: user._id,
-            role: user.role,
-        },
-        config.JWT_SECRET,
-        {
-            expiresIn: "7d",
-        }
-    );
+  const refreshToken = jwt.sign(
+    {
+      id: user._id,
+      role: user.role,
+    },
+    config.JWT_SECRET,
+    {
+      expiresIn: "7d",
+    },
+  );
 
-    const userDataResponse = {
-        id: user._id,
-        username: user.username,
-        email: user.email,
-        role: user.role,
-        isVerified: user.isVerified,
-    }
-    
-    return {
-        user: userDataResponse,
-        accessToken,
-        refreshToken,
-    }
+  const userDataResponse = {
+    id: user._id,
+    username: user.username,
+    email: user.email,
+    role: user.role,
+    isVerified: user.isVerified,
+  };
+
+  return {
+    user: userDataResponse,
+    accessToken,
+    refreshToken,
+  };
 };
 
 export const refreshToken = async (refreshToken) => {

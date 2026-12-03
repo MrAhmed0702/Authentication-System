@@ -20,14 +20,30 @@ export const createUserOTP = async (otpData) => {
     return OTP.create(otpData);
 }
 
-export const findOTP = async (otp, email) => {
+export const findOTP = async (email) => {
     const otpDocument = await OTP.findOne({
-        otpHash: otp,
-        email
+        email,
+        expiresAt: { $gt: new Date() } // Check if the OTP has not expired
     });
 
     return otpDocument;
 }
+
+export const incrementOTPAttempts = async (otpId, maxAttempts) => {
+  return OTP.findOneAndUpdate(
+    {
+      _id: otpId,
+      attempts: { $lt: maxAttempts },
+      expiresAt: { $gt: new Date() },
+    },
+    {
+      $inc: { attempts: 1 },
+    },
+    {
+      new: true,
+    }
+  );
+};
 
 export const findUserByIdAndUpdate = async (userId) => {
     const user = await User.findByIdAndUpdate(
@@ -43,18 +59,22 @@ export const findUserByIdAndUpdate = async (userId) => {
     return user;
 }
 
-export const deleteOTPDocument = async (userId, email) => {
-    return OTP.deleteMany({
-        user: userId,
-        email,
+export const deleteOTPDocument = async (otpId) => {
+    return OTP.deleteOne({
+        _id: otpId
     })
 }
 
-export const findUserByNameAndEmail = async (username, email) => {
-    const user = await User.findOne({
-        username,
-        email
-    });
+export const consumeOTP = async (otpId, otpHash, maxAttempts) => {
+  return OTP.findOneAndDelete({
+    _id: otpId,
+    otpHash,
+    attempts: { $lt: maxAttempts },
+    expiresAt: { $gt: new Date() },
+  });
+};
 
+export const findUserByEmail = async (email) => {
+    const user = await User.findOne({email}).select("+password");
     return user;
 }
