@@ -1,11 +1,12 @@
-import AppError from "../utils/AppError";
+import AppError from "../utils/AppError.js";
 import dotenv from "dotenv";
 
 dotenv.config();
 
 const PORT = Number(process.env.PORT || 7200);
 const MONGO_URI = process.env.MONGO_URI;
-const JWT_SECRET = process.env.JWT_SECRET;
+const JWT_ACCESS_TOKEN_SECRET = process.env.JWT_ACCESS_TOKEN_SECRET;
+const JWT_REFRESH_TOKEN_SECRET = process.env.JWT_REFRESH_TOKEN_SECRET;
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
 const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET;
 const GOOGLE_REFRESH_TOKEN = process.env.GOOGLE_REFRESH_TOKEN;
@@ -20,8 +21,12 @@ if (!MONGO_URI) {
     throw new AppError("MONGO_URI is not defined",500);
 }
 
-if(!JWT_SECRET){
-    throw new AppError("JWT Secret is not defined in the environment variables", 500);
+if(!JWT_ACCESS_TOKEN_SECRET){
+    throw new AppError("JWT_ACCESS_TOKEN_SECRET is not defined in the environment variables", 500);
+}
+
+if(!JWT_REFRESH_TOKEN_SECRET){
+    throw new AppError("JWT_REFRESH_TOKEN_SECRET is not defined in the environment variables", 500);
 }
 
 if(!GOOGLE_CLIENT_ID){
@@ -47,7 +52,8 @@ if(!OTP_HMAC_SECRET){
 const config = {
     PORT,
     MONGO_URI,
-    JWT_SECRET,
+    JWT_ACCESS_TOKEN_SECRET,
+    JWT_REFRESH_TOKEN_SECRET,
     GOOGLE_CLIENT_ID,
     GOOGLE_CLIENT_SECRET,
     GOOGLE_REFRESH_TOKEN,
